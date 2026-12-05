@@ -26,7 +26,7 @@ export class PostUploadTrigger implements INodeType {
 		group: ['trigger'],
 		version: 1,
 		subtitle: '={{$parameter["events"].join(", ")}}',
-		description: 'Starts the workflow when a Post-Upload post is published, partly fails or fails',
+		description: 'Starts the workflow when a Post-Upload post is published, partly fails or fails, or a connected account is connected, disconnected or needs reconnecting',
 		defaults: { name: 'Post-Upload Trigger' },
 		inputs: [],
 		outputs: [NodeConnectionTypes.Main],
@@ -54,7 +54,7 @@ export class PostUploadTrigger implements INodeType {
 				options: WEBHOOK_EVENTS,
 				default: ['scheduled_post_published', 'upload.completed', 'upload.failed', 'upload.partial'],
 				required: true,
-				description: 'The events that start the workflow',
+				description: 'The events that start the workflow. Account events carry profile, platform, account, connected_via, reason and reconnected instead of upload_id.',
 			},
 			{
 				displayName: 'Profile Name',

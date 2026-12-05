@@ -46,6 +46,9 @@ export const PLATFORMS = [
 export const platformOptions = (keys: string[]) => PLATFORMS.filter((p) => keys.includes(p.value));
 
 export const WEBHOOK_EVENTS = [
+	{ name: 'Account Connected', value: 'account.connected', description: 'A social account was connected or reconnected to a profile' },
+	{ name: 'Account Disconnected', value: 'account.disconnected', description: 'A social account was disconnected (by you, a white-label link, an admin, the platform or a deleted profile)' },
+	{ name: 'Account Needs Reconnecting', value: 'account.reauth_required', description: 'A connected account stopped working and must be reconnected' },
 	{ name: 'Scheduled Post Published', value: 'scheduled_post_published', description: 'A scheduled post was published' },
 	{ name: 'Upload Completed', value: 'upload.completed', description: 'An upload was published on every platform' },
 	{ name: 'Upload Failed', value: 'upload.failed', description: 'An upload failed on every platform' },

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0
+- **Post-Upload Trigger** can also start on account events: **Account Connected**, **Account Disconnected** and **Account Needs Reconnecting** (`account.connected`, `account.disconnected`, `account.reauth_required`). Their payload has `profile`, `platform`, `account`, `connected_via`, `reason` and `reconnected` instead of `upload_id`. The default selection is still the four upload events.
+- **Webhook → Create Subscription** offers the account events too.
+- **Webhook → Set Account Webhook** has a new **Events** choice: keep the current events (default), upload events only, all events, or a chosen list. **Get Account Webhook** returns `events` and `available_events`.
+- **Webhook → List Deliveries** can filter by **Status** (delivered, pending, failed) and **Event** (including test events); each delivery has a `state`.
+- **Queue → Update Settings** has **Choose Posting Times Automatically** (`auto_slots`). The API replaces the whole queue configuration, so fields left out are reset. **Get Settings**, **Preview Slots** and **Get Next Slot** return the new fields (`auto_slots`, `suggested_slots`, `configured`, `effective_slots`, `next_available`, and a `state` per slot).
+- White-label connect links (**Whitelabel → Generate Connect Link** and **Profile → Create Whitelabel Link**) offer all 22 networks, not just the 10 OAuth ones. **Profile → Get Connect Link** stays OAuth-only.
+- Uploads: new **X Reply Settings** on video, photo and text posts; new **X Poll Choices** and **X Poll Duration (Minutes)** on text posts (sent as `poll_options[]` and `poll_duration`).
+- **Request ID** help now explains that it is an idempotency key: the same ID within 7 days returns the original upload instead of posting twice.
+- Existing operations and parameters are unchanged, so current workflows keep working.
+
 ## 1.5.0
 - Six new networks (16 → 22): **Dev.to**, **Hashnode**, **Lemmy**, **Nostr**, **Whop** and **Listmonk**, in every platform list (upload pickers filtered by content type, disconnect, analytics and platform filters).
 - **Profile → Connect Webhook or Bot Platform** connects the six new networks with their own fields (API key, access token and publication ID, instance login and community, private key and relays, forum or chat ID, Listmonk API user and list IDs). Secrets are masked.

@@ -174,7 +174,7 @@ const fields: INodeProperties[] = [
 				name: 'requestId',
 				type: 'string',
 				default: '',
-				description: 'Custom identifier for tracking this upload in downstream nodes',
+				description: 'Your own unique ID for this post (max 100 characters), usable with Get Upload Status. It is also an idempotency key: sending the same Request ID again within 7 days returns the original upload instead of posting twice.',
 			},
 			{
 				displayName: 'Schedule At',
@@ -190,6 +190,38 @@ const fields: INodeProperties[] = [
 				default: '',
 				placeholder: 'America/New_York',
 				description: 'Timezone for the scheduled datetime',
+			},
+			{
+				displayName: 'X Poll Choices',
+				name: 'xPollOptions',
+				type: 'string',
+				typeOptions: { rows: 4 },
+				default: '',
+				description: 'X poll: 2–4 choices, one per line, 1–25 characters each. Text posts only. The poll stays open for X Poll Duration (1 day unless set).',
+				displayOptions: { show: { '/operation': ['text'] } },
+			},
+			{
+				displayName: 'X Poll Duration (Minutes)',
+				name: 'xPollDuration',
+				type: 'number',
+				typeOptions: { minValue: 5, maxValue: 10080 },
+				default: 1440,
+				description: 'X poll: how many minutes the poll stays open, 5 to 10080 (7 days). Used with X Poll Choices.',
+				displayOptions: { show: { '/operation': ['text'] } },
+			},
+			{
+				displayName: 'X Reply Settings',
+				name: 'xReplySettings',
+				type: 'options',
+				options: [
+					{ name: 'Accounts You Follow', value: 'following' },
+					{ name: 'Everyone', value: 'everyone' },
+					{ name: 'Mentioned Accounts', value: 'mentionedUsers' },
+					{ name: 'Subscribers', value: 'subscribers' },
+					{ name: 'Verified Accounts', value: 'verified' },
+				],
+				default: 'everyone',
+				description: 'Who can reply to the post on X',
 			},
 		],
 	},
@@ -245,6 +277,8 @@ async function baseForm(this: IExecuteFunctions, i: number): Promise<FormData> {
 	if (opts.requestId) form.append('request_id', opts.requestId as string);
 	if (opts.firstComment) form.append('first_comment', opts.firstComment as string);
 	if (opts.timezone) form.append('timezone', opts.timezone as string);
+	// X: "everyone" is X's own default, so nothing is sent for it.
+	if (opts.xReplySettings && opts.xReplySettings !== 'everyone') form.append('reply_settings', opts.xReplySettings as string);
 	// Platform options: sent as plain form fields (privacy_level, pinterest_board_id, …).
 	const entries = ((this.getNodeParameter('platformOptions', i, {}) as IDataObject).option as IDataObject[] | undefined) ?? [];
 	for (const entry of entries) {
@@ -260,6 +294,13 @@ export const upload: ResourceModule = {
 	handlers: {
 		async text(i, base) {
 			const form = await baseForm.call(this, i);
+			// X poll (text posts only): repeated poll_options[] fields plus poll_duration.
+			const opts = this.getNodeParameter('additionalOptions', i, {}) as IDataObject;
+			const choices = String(opts.xPollOptions ?? '').split('\n').map((c) => c.trim()).filter(Boolean);
+			if (choices.length) {
+				for (const choice of choices) form.append('poll_options[]', choice);
+				form.append('poll_duration', String(opts.xPollDuration ?? 1440));
+			}
 			return apiRequest.call(this, i, { method: 'POST', url: `${base}/api/upload_text`, body: form });
 		},
 		async video(i, base) {

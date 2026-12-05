@@ -455,9 +455,9 @@ const fields: INodeProperties[] = [
 				displayName: 'Platforms',
 				name: 'platforms',
 				type: 'multiOptions',
-				options: platformOptions(OAUTH_PLATFORMS),
+				options: PLATFORMS,
 				default: [],
-				description: 'Platforms offered on the page (default: all)',
+				description: 'Networks offered on the page (default: all 22). OAuth networks open their own login page; Bluesky and the webhook, bot and API key networks show a form.',
 			},
 			{
 				displayName: 'Redirect URL',

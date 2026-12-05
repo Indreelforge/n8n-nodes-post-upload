@@ -1,6 +1,6 @@
 import type { IDataObject, INodeProperties } from 'n8n-workflow';
 import type { ResourceModule } from '../GenericFunctions';
-import { apiRequest, compact, OAUTH_PLATFORMS, platformOptions, showFor } from '../GenericFunctions';
+import { apiRequest, compact, PLATFORMS, showFor } from '../GenericFunctions';
 
 const operations: INodeProperties[] = [
 	{
@@ -39,7 +39,7 @@ const fields: INodeProperties[] = [
 			{ displayName: 'Description', name: 'connect_description', type: 'string', default: '', description: 'Text under the page title (max 500 characters)' },
 			{ displayName: 'Expires In (Hours)', name: 'expires_in_hours', type: 'number', typeOptions: { minValue: 1, maxValue: 720 }, default: 48 },
 			{ displayName: 'Logo URL', name: 'logo_image', type: 'string', default: '', description: 'Https URL of your logo' },
-			{ displayName: 'Platforms', name: 'platforms', type: 'multiOptions', options: platformOptions(OAUTH_PLATFORMS), default: [], description: 'Platforms offered on the page (default: all)' },
+			{ displayName: 'Platforms', name: 'platforms', type: 'multiOptions', options: PLATFORMS, default: [], description: 'Networks offered on the page (default: all 22). OAuth networks open their own login page; Bluesky and the webhook, bot and API key networks show a form.' },
 			{ displayName: 'Read Only', name: 'readonly', type: 'boolean', default: false, description: 'Whether the page only shows connections without allowing changes' },
 			{ displayName: 'Read-Only Calendar', name: 'readonly_calendar', type: 'boolean', default: false, description: 'Whether the calendar on the page is view-only' },
 			{ displayName: 'Redirect Button Text', name: 'redirect_button_text', type: 'string', default: 'Back to App' },

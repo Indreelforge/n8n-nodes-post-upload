@@ -1,4 +1,4 @@
-import type { INodeProperties } from 'n8n-workflow';
+import type { IDataObject, INodeProperties } from 'n8n-workflow';
 import type { ResourceModule } from '../GenericFunctions';
 import { apiRequest, showFor } from '../GenericFunctions';
 
@@ -10,12 +10,12 @@ const operations: INodeProperties[] = [
 		noDataExpression: true,
 		displayOptions: { show: { resource: ['queue'] } },
 		options: [
-			{ name: 'Get Next Slot', value: 'nextSlot', description: 'Get the next free posting slot of a profile', action: 'Get the next queue slot' },
-			{ name: 'Get Settings', value: 'getSettings', description: 'Get the queue timezone, slot times and posting days', action: 'Get queue settings' },
+			{ name: 'Get Next Slot', value: 'nextSlot', description: 'Get the next free posting slot of a profile and whether it comes from automatic posting times', action: 'Get the next queue slot' },
+			{ name: 'Get Settings', value: 'getSettings', description: 'Get the queue timezone, slot times, posting days, automatic posting times and the suggested times', action: 'Get queue settings' },
 			{ name: 'Mark Slot Full', value: 'markSlotFull', description: 'Block a queue slot so nothing new is queued into it', action: 'Mark a queue slot full' },
-			{ name: 'Preview Slots', value: 'preview', description: 'List the upcoming queue slots and whether they are free', action: 'Preview queue slots' },
+			{ name: 'Preview Slots', value: 'preview', description: 'List the upcoming queue slots, whether each is available, full or blocked, and the next available slot', action: 'Preview queue slots' },
 			{ name: 'Unmark Slot Full', value: 'unmarkSlotFull', description: 'Free a queue slot again', action: 'Unmark a queue slot' },
-			{ name: 'Update Settings', value: 'updateSettings', description: 'Replace the queue timezone, slot times and posting days', action: 'Update queue settings' },
+			{ name: 'Update Settings', value: 'updateSettings', description: 'Replace the whole queue configuration; fields left out are reset to their defaults', action: 'Update queue settings' },
 		],
 		default: 'nextSlot',
 	},
@@ -59,13 +59,21 @@ const fields: INodeProperties[] = [
 		displayOptions: showFor('queue', ['updateSettings']),
 	},
 	{
+		displayName: 'Choose Posting Times Automatically',
+		name: 'autoSlots',
+		type: 'boolean',
+		default: false,
+		description: 'Whether to use suggested posting times based on the profile’s connected networks instead of fixed slot times. Your saved slot times are kept for when you turn this off. Settings are replaced on every update, so leaving this off turns automatic times off.',
+		displayOptions: showFor('queue', ['updateSettings']),
+	},
+	{
 		displayName: 'Slot Times',
 		name: 'slots',
 		type: 'string',
 		default: '09:00, 12:00, 17:00',
 		required: true,
 		description: 'Comma-separated times of day (HH:MM), up to 24',
-		displayOptions: showFor('queue', ['updateSettings']),
+		displayOptions: { show: { resource: ['queue'], operation: ['updateSettings'], autoSlots: [false] } },
 	},
 	{
 		displayName: 'Posting Days',
@@ -108,18 +116,18 @@ export const queue: ResourceModule = {
 			return apiRequest.call(this, i, { method: 'GET', url: `${base}/api/queue/preview`, qs: { profile: this.getNodeParameter('queueProfile', i), count: this.getNodeParameter('count', i) } });
 		},
 		async updateSettings(i, base) {
-			const slots = (this.getNodeParameter('slots', i) as string).split(',').map((s) => s.trim()).filter(Boolean);
-			return apiRequest.call(this, i, {
-				method: 'POST',
-				url: `${base}/api/queue/settings`,
-				body: {
-					profile_username: this.getNodeParameter('queueProfile', i),
-					timezone: this.getNodeParameter('queueTimezone', i),
-					slots,
-					days_of_week: this.getNodeParameter('daysOfWeek', i),
-					max_posts_per_slot: this.getNodeParameter('maxPostsPerSlot', i),
-				},
-			});
+			// The API replaces the whole configuration. With automatic times on and no
+			// slots sent, the saved fixed slots are kept for when it is turned off.
+			const autoSlots = this.getNodeParameter('autoSlots', i, false) as boolean;
+			const body: IDataObject = {
+				profile_username: this.getNodeParameter('queueProfile', i),
+				timezone: this.getNodeParameter('queueTimezone', i),
+				days_of_week: this.getNodeParameter('daysOfWeek', i),
+				max_posts_per_slot: this.getNodeParameter('maxPostsPerSlot', i),
+				auto_slots: autoSlots,
+			};
+			if (!autoSlots) body.slots = (this.getNodeParameter('slots', i) as string).split(',').map((s) => s.trim()).filter(Boolean);
+			return apiRequest.call(this, i, { method: 'POST', url: `${base}/api/queue/settings`, body });
 		},
 		async markSlotFull(i, base) {
 			return apiRequest.call(this, i, { method: 'POST', url: `${base}/api/queue/slot-full`, body: { profile: this.getNodeParameter('queueProfile', i), slot_time: this.getNodeParameter('slotTime', i) } });

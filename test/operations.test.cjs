@@ -53,7 +53,7 @@ const CONTRACT = {
 	'queue:nextSlot': ['GET', '/api/queue/next-slot', { qs: { profile: 'brand' } }],
 	'queue:preview': ['GET', '/api/queue/preview', { qs: { profile: 'brand', count: 10 } }],
 	'queue:unmarkSlotFull': ['DELETE', '/api/queue/slot-full', { body: ['profile', 'slot_time'] }],
-	'queue:updateSettings': ['POST', '/api/queue/settings', { body: ['profile_username', 'timezone', 'slots', 'days_of_week', 'max_posts_per_slot'] }],
+	'queue:updateSettings': ['POST', '/api/queue/settings', { body: ['profile_username', 'timezone', 'slots', 'days_of_week', 'max_posts_per_slot', 'auto_slots'] }],
 	'schedule:calendar': ['GET', '/api/calendar', { qs: { month: '2026-12' } }],
 	'schedule:calendarStats': ['GET', '/api/calendar/stats'],
 	'schedule:cancel': ['DELETE', '/api/schedule/job_1'],
@@ -196,4 +196,93 @@ test('download returns the file as binary data', async () => {
 	const { output } = await run('videoTool', 'download');
 	assert.equal(output[0].json.fileName, 'out.mp4');
 	assert.equal(output[0].binary.data.mimeType, 'video/mp4');
+});
+
+test('X: reply settings on every upload; "everyone" (X default) sends nothing', async () => {
+	for (const op of ['video', 'photos', 'text']) {
+		const { requests } = await run('upload', op, { overrides: { platforms: ['x'], additionalOptions: { xReplySettings: 'mentionedUsers' } } });
+		assert.equal(requests[0].body.get('reply_settings'), 'mentionedUsers', op);
+	}
+	const { requests } = await run('upload', 'text', { overrides: { platforms: ['x'], additionalOptions: { xReplySettings: 'everyone' } } });
+	assert.equal(requests[0].body.has('reply_settings'), false);
+});
+
+test('X: reply settings values match the API enum', () => {
+	const add = props.find((p) => p.name === 'additionalOptions' && p.displayOptions.show.resource.includes('upload'));
+	const reply = add.options.find((o) => o.name === 'xReplySettings');
+	assert.deepEqual(reply.options.map((o) => o.value).sort(), ['everyone', 'following', 'mentionedUsers', 'subscribers', 'verified']);
+	for (const n of ['xPollOptions', 'xPollDuration']) {
+		assert.deepEqual(add.options.find((o) => o.name === n).displayOptions.show['/operation'], ['text'], `${n} is text-only`);
+	}
+});
+
+test('X poll: text posts send repeated poll_options[] and poll_duration', async () => {
+	const { requests } = await run('upload', 'text', { overrides: { platforms: ['x'], additionalOptions: { xPollOptions: 'Yes\n No, thanks \n\nMaybe', xPollDuration: 60 } } });
+	const form = requests[0].body;
+	assert.deepEqual(form.getAll('poll_options[]'), ['Yes', 'No, thanks', 'Maybe']);
+	assert.equal(form.get('poll_duration'), '60');
+	const def = await run('upload', 'text', { overrides: { platforms: ['x'], additionalOptions: { xPollOptions: 'A\nB' } } });
+	assert.equal(def.requests[0].body.get('poll_duration'), '1440', 'one day when no duration is set');
+	const none = await run('upload', 'text', { overrides: { platforms: ['x'] } });
+	assert.equal(none.requests[0].body.has('poll_options[]'), false);
+	assert.equal(none.requests[0].body.has('poll_duration'), false);
+});
+
+test('X poll: never sent with media uploads', async () => {
+	for (const op of ['video', 'photos']) {
+		const { requests } = await run('upload', op, { overrides: { platforms: ['x'], additionalOptions: { xPollOptions: 'A\nB', xPollDuration: 60 } } });
+		assert.equal(requests[0].body.has('poll_options[]'), false, op);
+		assert.equal(requests[0].body.has('poll_duration'), false, op);
+	}
+});
+
+test('request ID is sent as the request_id idempotency key', async () => {
+	const { requests } = await run('upload', 'text', { overrides: { additionalOptions: { requestId: 'post-42' } } });
+	assert.equal(requests[0].body.get('request_id'), 'post-42');
+});
+
+test('queue settings: fixed slots by default, automatic posting times keep the saved slots', async () => {
+	let { requests } = await run('queue', 'updateSettings');
+	assert.equal(requests[0].body.auto_slots, false);
+	assert.deepEqual(requests[0].body.slots, ['09:00', '12:00', '17:00']);
+	({ requests } = await run('queue', 'updateSettings', { overrides: { autoSlots: true } }));
+	assert.equal(requests[0].body.auto_slots, true);
+	assert.equal('slots' in requests[0].body, false, 'no slots sent, so the saved ones are kept');
+	assert.equal(props.find((p) => p.name === 'slots').displayOptions.show.autoSlots[0], false, 'slot times hidden when automatic');
+});
+
+test('account webhook events: keep by default, or default / all / chosen', async () => {
+	let { requests } = await run('webhook', 'updateConfig');
+	assert.equal('events' in requests[0].body, false, 'omitted = keep the current list');
+	({ requests } = await run('webhook', 'updateConfig', { overrides: { accountWebhookEventMode: 'default' } }));
+	assert.equal(requests[0].body.events, null);
+	({ requests } = await run('webhook', 'updateConfig', { overrides: { accountWebhookEventMode: 'all' } }));
+	assert.deepEqual(requests[0].body.events, ['*']);
+	({ requests } = await run('webhook', 'updateConfig', { overrides: { accountWebhookEventMode: 'custom', accountWebhookEvents: ['account.reauth_required', 'upload.failed'] } }));
+	assert.deepEqual(requests[0].body.events, ['account.reauth_required', 'upload.failed']);
+	await assert.rejects(run('webhook', 'updateConfig', { overrides: { accountWebhookEventMode: 'custom', accountWebhookEvents: [] } }), /at least one event/);
+});
+
+test('webhook deliveries: status and event filters', async () => {
+	const { requests } = await run('webhook', 'listDeliveries', { overrides: { deliveryOptions: { status: 'failed', event: 'account.disconnected' } } });
+	assert.deepEqual(requests[0].qs, { status: 'failed', event: 'account.disconnected' });
+	const opts = props.find((p) => p.name === 'deliveryOptions').options;
+	assert.deepEqual(opts.find((o) => o.name === 'status').options.map((o) => o.value).sort(), ['delivered', 'failed', 'pending']);
+	assert.ok(opts.find((o) => o.name === 'event').options.some((o) => o.value === 'test'));
+});
+
+test('webhook events cover upload and account events', () => {
+	const events = props.find((p) => p.name === 'subscriptionEvents').options.map((o) => o.value).sort();
+	assert.deepEqual(events, ['account.connected', 'account.disconnected', 'account.reauth_required', 'scheduled_post_published', 'upload.completed', 'upload.failed', 'upload.partial']);
+});
+
+test('white-label connect links offer all 22 networks; the single connect link stays OAuth-only', async () => {
+	const wl = props.find((p) => p.name === 'linkOptions').options.find((o) => o.name === 'platforms').options.map((o) => o.value);
+	const profileWl = props.find((p) => p.name === 'whitelabelLinkOptions').options.find((o) => o.name === 'platforms').options.map((o) => o.value);
+	assert.equal(wl.length, 22);
+	assert.equal(profileWl.length, 22);
+	for (const p of ['bluesky', 'discord', 'listmonk', 'nostr']) assert.ok(wl.includes(p), p);
+	assert.equal(props.find((p) => p.name === 'oauthPlatform').options.length, 10);
+	const { requests } = await run('whitelabel', 'generateLink', { overrides: { linkOptions: { platforms: ['discord', 'instagram'] } } });
+	assert.deepEqual(requests[0].body.platforms, ['discord', 'instagram']);
 });

@@ -135,3 +135,28 @@ test('verification can be turned off', async () => {
 	const res = await trigger.webhook.call(webhookContext(body, { verify: false }));
 	assert.ok(res.workflowData);
 });
+
+test('account events can be picked; upload events stay the default', () => {
+	const events = trigger.description.properties.find((p) => p.name === 'events');
+	const values = events.options.map((o) => o.value);
+	for (const e of ['account.connected', 'account.disconnected', 'account.reauth_required']) assert.ok(values.includes(e), e);
+	assert.deepEqual([...events.default].sort(), ['scheduled_post_published', 'upload.completed', 'upload.failed', 'upload.partial']);
+	const names = events.options.map((o) => o.name);
+	assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b)));
+});
+
+test('an account event starts the workflow with its payload', async () => {
+	const body = { event: 'account.reauth_required', timestamp: '2025-01-15T10:30:00.000Z', user_id: '42', profile: 'my-brand', platform: 'youtube', account: { id: 'UC1', username: 'My Brand TV' }, connected_via: 'dashboard', reason: 'token_refresh_failed' };
+	const res = await trigger.webhook.call(webhookContext(body, { header: sign(body), events: ['account.reauth_required'] }));
+	assert.equal(res.workflowData[0][0].json.reason, 'token_refresh_failed');
+	assert.equal(res.workflowData[0][0].json.platform, 'youtube');
+	const ignored = await trigger.webhook.call(webhookContext(body, { header: sign(body) }));
+	assert.equal(ignored.webhookResponse.ignored, true, 'not selected → ignored');
+});
+
+test('activation subscribes to account events when chosen', async () => {
+	const api = fakeApi();
+	const ctx = hookContext(api, { events: ['account.connected', 'upload.failed'] });
+	await hooks.create.call(ctx);
+	assert.deepEqual(api.subs.whs_new.events, ['account.connected', 'upload.failed']);
+});
