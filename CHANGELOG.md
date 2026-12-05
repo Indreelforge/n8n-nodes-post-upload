@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.1
+- New icon: the new Post-Upload logo (a "P" whose stem is an upload arrow, on the blue-to-violet tile) on the Post-Upload node, the Post-Upload Trigger and the credential. No other changes.
+
 ## 1.6.0
 - **Post-Upload Trigger** can also start on account events: **Account Connected**, **Account Disconnected** and **Account Needs Reconnecting** (`account.connected`, `account.disconnected`, `account.reauth_required`). Their payload has `profile`, `platform`, `account`, `connected_via`, `reason` and `reconnected` instead of `upload_id`. The default selection is still the four upload events.
 - **Webhook → Create Subscription** offers the account events too.
