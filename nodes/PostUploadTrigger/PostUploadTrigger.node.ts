@@ -57,18 +57,27 @@ export class PostUploadTrigger implements INodeType {
 				description: 'The events that start the workflow. Account events carry profile, platform, account, connected_via, reason and reconnected instead of upload_id.',
 			},
 			{
-				displayName: 'Profile Name',
-				name: 'profile',
-				type: 'string',
-				default: '',
-				description: 'Only events of this profile. Leave empty for every profile.',
-			},
-			{
-				displayName: 'Verify Signature',
-				name: 'verifySignature',
-				type: 'boolean',
-				default: true,
-				description: 'Whether to reject requests that are not signed by Post-Upload with this subscription’s secret',
+				displayName: 'Additional Options',
+				name: 'options',
+				type: 'collection',
+				placeholder: 'Add Option',
+				default: {},
+				options: [
+					{
+						displayName: 'Profile Name',
+						name: 'profile',
+						type: 'string',
+						default: '',
+						description: 'Only events of this profile. Leave empty for every profile.',
+					},
+					{
+						displayName: 'Verify Signature',
+						name: 'verifySignature',
+						type: 'boolean',
+						default: true,
+						description: 'Whether to reject requests that are not signed by Post-Upload with this subscription’s secret',
+					},
+				],
 			},
 		],
 	};
@@ -84,7 +93,7 @@ export class PostUploadTrigger implements INodeType {
 					const sub = await apiRequest.call(this, 0, { method: 'GET', url: `${base}/api/webhooks/subscriptions/${enc(id)}` });
 					const wanted = [...(this.getNodeParameter('events', []) as string[])].sort().join(',');
 					const have = [...((sub.events as string[]) ?? [])].sort().join(',');
-					const profile = (this.getNodeParameter('profile', '') as string).trim() || null;
+					const profile = (this.getNodeParameter('options.profile', '') as string).trim() || null;
 					return sub.url === this.getNodeWebhookUrl('default') && wanted === have && (sub.profile ?? null) === profile;
 				} catch (error) {
 					this.logger.warn(`Post-Upload Trigger: subscription ${id} could not be checked, it will be recreated: ${(error as Error).message}`);
@@ -111,7 +120,7 @@ export class PostUploadTrigger implements INodeType {
 					this.logger.warn(`Post-Upload Trigger: could not check for old subscriptions on this URL: ${(error as Error).message}`);
 				}
 
-				const profile = (this.getNodeParameter('profile', '') as string).trim();
+				const profile = (this.getNodeParameter('options.profile', '') as string).trim();
 				const name = String(this.getWorkflow().name ?? '').trim().slice(0, 200);
 				const response = await apiRequest.call(this, 0, {
 					method: 'POST',
@@ -152,7 +161,7 @@ export class PostUploadTrigger implements INodeType {
 		const req = this.getRequestObject();
 		const body = this.getBodyData() as IDataObject;
 
-		if (this.getNodeParameter('verifySignature', true) as boolean) {
+		if (this.getNodeParameter('options.verifySignature', true) as boolean) {
 			const secret = String(this.getWorkflowStaticData('node').webhookSecret ?? '');
 			const header = String(req.headers['x-post-upload-signature'] ?? '');
 			const raw = (req as unknown as { rawBody?: Buffer }).rawBody ?? Buffer.from(JSON.stringify(body));

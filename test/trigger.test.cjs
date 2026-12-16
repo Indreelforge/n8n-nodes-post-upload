@@ -46,7 +46,7 @@ const hooks = trigger.webhookMethods.default;
 
 test('activation creates a subscription, stores its secret and removes stale ones on the same URL', async () => {
 	const api = fakeApi();
-	const ctx = hookContext(api, { events: ['upload.failed'], profile: 'brand' });
+	const ctx = hookContext(api, { events: ['upload.failed'], 'options.profile': 'brand' });
 	assert.equal(await hooks.checkExists.call(ctx), false);
 	assert.equal(await hooks.create.call(ctx), true);
 	assert.equal(ctx.staticData.subscriptionId, 'whs_new');
@@ -57,14 +57,14 @@ test('activation creates a subscription, stores its secret and removes stale one
 
 test('checkExists notices changed events or profile', async () => {
 	const api = fakeApi();
-	const params = { events: ['upload.failed'], profile: 'brand' };
+	const params = { events: ['upload.failed'], 'options.profile': 'brand' };
 	const ctx = hookContext(api, params);
 	await hooks.create.call(ctx);
 	assert.equal(await hooks.checkExists.call(ctx), true);
 	params.events = ['upload.completed'];
 	assert.equal(await hooks.checkExists.call(ctx), false);
 	params.events = ['upload.failed'];
-	params.profile = 'other';
+	params['options.profile'] = 'other';
 	assert.equal(await hooks.checkExists.call(ctx), false);
 });
 
@@ -94,7 +94,7 @@ function webhookContext(body, { header, events = ['upload.failed'], verify = tru
 	return {
 		state,
 		getWorkflowStaticData: () => ({ webhookSecret: secret }),
-		getNodeParameter: (n, d) => ({ events, verifySignature: verify }[n] ?? d),
+		getNodeParameter: (n, d) => ({ events, 'options.verifySignature': verify }[n] ?? d),
 		getBodyData: () => body,
 		getRequestObject: () => ({ headers: header ? { 'x-post-upload-signature': header } : {}, rawBody: Buffer.from(JSON.stringify(body)) }),
 		getResponseObject: () => ({ status: (s) => { state.status = s; return { json: (j) => { state.json = j; } }; } }),
@@ -159,4 +159,12 @@ test('activation subscribes to account events when chosen', async () => {
 	const ctx = hookContext(api, { events: ['account.connected', 'upload.failed'] });
 	await hooks.create.call(ctx);
 	assert.deepEqual(api.subs.whs_new.events, ['account.connected', 'upload.failed']);
+});
+
+test('Profile Name and Verify Signature live under Additional Options', () => {
+	const top = trigger.description.properties.map((p) => p.name);
+	assert.ok(!top.includes('profile') && !top.includes('verifySignature'));
+	const options = trigger.description.properties.find((p) => p.name === 'options');
+	assert.equal(options.type, 'collection');
+	assert.deepEqual(options.options.map((o) => o.name), ['profile', 'verifySignature']);
 });

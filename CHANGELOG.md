@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.2
+- Fixes from the n8n verification review: the codex `node` value is now `n8n-nodes-post-upload.postUpload` / `n8n-nodes-post-upload.postUploadTrigger`.
+- **Post-Upload Trigger:** **Profile Name** and **Verify Signature** moved into **Additional Options**. If you set either of them in an existing trigger, set it again under Additional Options. Verify Signature is still on by default.
+- Includes 1.6.1 (new icons), which was not published on its own.
+
 ## 1.6.1
 - New icon: the new Post-Upload logo (a "P" whose stem is an upload arrow, on the blue-to-violet tile) on the Post-Upload node, the Post-Upload Trigger and the credential. No other changes.
 
